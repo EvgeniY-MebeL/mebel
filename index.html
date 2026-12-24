@@ -54,7 +54,7 @@
 <div id="viewer">
   <button class="close" title="Закрыть (Esc)">✕</button>
   <canvas id="viewer-canvas"></canvas>
-  <div class="hint">Колесо — приближение (максимум +30%) · перетаскивание — перемещение · двойной клик — сброс · Esc — закрыть</div>
+  <div class="hint">Колесо — приближение (максимум +100%) · перетаскивание — перемещение · двойной клик — сброс · Esc — закрыть</div>
 </div>
 
 <script>
@@ -138,7 +138,7 @@ var ctx = canvas.getContext("2d");
 var srcImg = null;
 var scale = 1;
 var fitScale = 1;
-var MAX_ZOOM = 1.3;     // максимум приближения: всего 30% сверх размера экрана
+var MAX_ZOOM = 2.0;     // максимум приближения: 100% сверх размера экрана (двукратный размер)
 var ox = 0, oy = 0;
 var dpr = Math.min(window.devicePixelRatio || 1, 2);
 var drawScheduled = false;
@@ -211,7 +211,7 @@ document.addEventListener("keydown", function(e) {
   if (e.key === "Escape" && viewer.style.display === "block") closeViewer();
 });
 
-// Колесо: приближение только в пределах +30% от размера экрана
+// Колесо: приближение в пределах 100% от размера экрана
 canvas.addEventListener("wheel", function(e) {
   e.preventDefault();
   if (!srcImg) return;
@@ -259,7 +259,7 @@ canvas.addEventListener("dblclick", function() {
   fitToScreen();
 });
 
-// Тач: перетаскивание пальцем и зум щипком (в тех же пределах +30%)
+// Тач: перетаскивание пальцем и зум щипком (в тех же пределах)
 var touchMode = 0, tLastX = 0, tLastY = 0, tDist = 0, tStartScale = 1;
 
 canvas.addEventListener("touchstart", function(e) {
