@@ -14,7 +14,6 @@
     box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: .15s;
   }
   .file:hover { background: #eef3ff; transform: translateX(4px); }
-  .file small { color: #888; }
   .err { color: #b00; background: #fff; padding: 12px 16px; border-radius: 10px; }
   .loading { color: #666; }
 </style>
@@ -48,7 +47,8 @@ fetch(url)
       .filter(f => f.type === "file" && f.name.toLowerCase() !== "index.html")
       .map(f => {
         const nameWithoutExt = f.name.replace(/\.[^.\s]+\$/, "");
-        return `<a class="file" href="${encodeURI(f.path)}">${nameWithoutExt}<br><small>\${f.path}</small></a>`;
+        // Оставляем только имя файла без расширения и без пути
+        return `<a class="file" href="${encodeURI(f.path)}">${nameWithoutExt}</a>`;
       })
       .join("");
 
