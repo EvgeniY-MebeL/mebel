@@ -46,8 +46,13 @@ fetch(url)
     const html = items
       .filter(f => f.type === "file" && f.name.toLowerCase() !== "index.html")
       .map(f => {
-        const nameWithoutExt = f.name.replace(/\.[^.\s]+\$/, "");
-        return `<a class="file" href="${encodeURI(f.path)}">${nameWithoutExt}</a>`;
+        // Удаляем расширение (например, .html, .jpg)
+        let name = f.name.replace(/\.[^.\s]+\$/, "");
+        // Если в конце осталось " - 3D" или просто " - ", убираем это
+        name = name.replace(/\s*-\s*3D\$/i, "");
+        name = name.replace(/\s*-\s*\$/, "");
+        
+        return `<a class="file" href="${encodeURI(f.path)}">${name}</a>`;
       })
       .join("");
 
