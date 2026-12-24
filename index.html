@@ -29,6 +29,7 @@
     position: absolute; top: 50%; left: 50%;
     transform-origin: center center;
     cursor: grab; user-select: none; -webkit-user-drag: none;
+    max-width: 95vw; max-height: 95vh; /* Ограничиваем размер картинки на этапе CSS */
   }
   #viewer img.dragging { cursor: grabbing; }
   #viewer .close {
@@ -74,8 +75,8 @@ const url = FOLDER ? baseUrl + "/" + encodeURIComponent(FOLDER) : baseUrl;
 var IMG_EXT = ["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg"];
 
 function isImage(name) {
-  var m = name.toLowerCase().match(/\.([^.]+)$/);
-  return m ? IMG_EXT.indexOf(m[1]) !== -1 : false;
+  var m = name.toLowerCase().match(/\.([^.]+)\$/);
+  return m ? IMG_EXT.indexOf(m) !== -1 : false;
 }
 
 fetch(url)
@@ -108,10 +109,10 @@ fetch(url)
       .map(function(f) {
         var name = f.name;
         // Убираем расширение
-        name = name.replace(/\.[^.]+$/, "");
+        name = name.replace(/\.[^.]+\$/, "");
         // Убираем « - 3D» и тире в конце
-        name = name.replace(/\s*-\s*3D$/i, "");
-        name = name.replace(/\s*-\s*$/, "");
+        name = name.replace(/\s*-\s*3D\$/i, "");
+        name = name.replace(/\s*-\s*\$/, "");
 
         if (f.type === "dir") {
           // Это папка
@@ -154,11 +155,38 @@ function apply() {
 }
 
 function openViewer(src) {
+  // Сбрасываем масштаб и позицию
   scale = 1; tx = 0; ty = 0;
+  img.style.transform = "translate(0, 0) scale(1)";
+  img.style.opacity = "0"; // Скрываем, пока грузится
   img.src = src;
-  apply();
-  viewer.style.display = "block";
-  document.body.style.overflow = "hidden"; // не прокручивать страницу под просмотрщиком
+  
+  // Ждем загрузки картинки, чтобы посчитать масштаб
+  img.onload = function() {
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var iw = img.naturalWidth;
+    var ih = img.naturalHeight;
+    
+    // Считаем масштаб, чтобы картинка влезала в экран
+    var scaleW = vw * 0.95 / iw;
+    var scaleH = vh * 0.95 / ih;
+    var initialScale = Math.min(scaleW, scaleH, 1); // Не больше 1 (реальный размер)
+    
+    scale = initialScale;
+    tx = 0; ty = 0;
+    apply();
+    
+    // Показываем просмотрщик
+    viewer.style.display = "block";
+    document.body.style.overflow = "hidden";
+    img.style.opacity = "1";
+  };
+  
+  img.onerror = function() {
+    closeViewer();
+    alert("Не удалось загрузить изображение");
+  };
 }
 
 function closeViewer() {
@@ -217,14 +245,14 @@ img.addEventListener("dblclick", function() {
 img.addEventListener("touchstart", function(e) {
   if (e.touches.length === 1) {
     dragging = true;
-    lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+    lastX = e.touches.clientX; lastY = e.touches.clientY;
   }
 }, { passive: true });
 img.addEventListener("touchmove", function(e) {
   if (dragging && e.touches.length === 1) {
-    tx += e.touches[0].clientX - lastX;
-    ty += e.touches[0].clientY - lastY;
-    lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+    tx += e.touches.clientX - lastX;
+    ty += e.touches.clientY - lastY;
+    lastX = e.touches.clientX; lastY = e.touches.clientY;
     apply();
   }
 }, { passive: true });
