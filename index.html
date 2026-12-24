@@ -15,6 +15,7 @@
   }
   .file:hover { background: #eef3ff; transform: translateX(4px); }
   .file small { color: #888; }
+  .err { color: #b00; background: #fff; padding: 12px 16px; border-radius: 10px; }
 </style>
 </head>
 <body>
@@ -24,23 +25,35 @@
 </div>
 
 <script>
-// 👇 Впиши свои данные
-const USER = "USERNAME";
-const REPO = "REPO";
-const FOLDER = ""; // "" — файлы в корне, или "models" если в папке models
+const USER = "evgenijzaklucaev-code";
+const REPO = "-";
+const FOLDER = ""; // "" — файлы в корне репозитория
 
-fetch(`https://api.github.com/repos/${USER}/${REPO}/contents/${FOLDER}`)
+// ключевой фикс: без слеша на конце, когда FOLDER пустой
+const url = FOLDER
+  ? `https://api.github.com/repos/${USER}/${REPO}/contents/${FOLDER}`
+  : `https://api.github.com/repos/${USER}/${REPO}/contents`;
+
+fetch(url)
   .then(r => r.json())
   .then(files => {
     const list = document.getElementById("list");
+
+    // API вернул ошибку (404, лимит запросов и т.п.) — покажем её текст
+    if (!Array.isArray(files)) {
+      list.innerHTML = `<div class="err">Ошибка API: ${files.message || "неизвестная"}</div>`;
+      return;
+    }
+
     const html = files
-      .filter(f => f.name.toLowerCase().endsWith(".html") && f.name !== "index.html")
-      .map(f => `<a class="file" href="${f.path}">${f.name.replace(/\.html$/i, "")}<br><small>${f.path}</small></a>`)
+      .filter(f => f.name.toLowerCase().endsWith(".html") && f.name.toLowerCase() !== "index.html")
+      .map(f => `<a class="file" href="${encodeURI(f.path)}">${f.name.replace(/\.html$/i, "")}<br><small>${f.path}</small></a>`)
       .join("");
     list.innerHTML = html || "Пока нет HTML-файлов 🤷";
   })
-  .catch(() => {
-    document.getElementById("list").textContent = "Не удалось загрузить список файлов.";
+  .catch(e => {
+    document.getElementById("list").innerHTML =
+      `<div class="err">Не удалось загрузить список: ${e.message}</div>`;
   });
 </script>
 </body>
