@@ -28,8 +28,8 @@
 
 <script>
 const USER = "evgenijzaklucaev-code";
-const REPO = "mebel"; // Имя твоего репозитория
-const FOLDER = "";    // Пустая строка, если файлы лежат в корне
+const REPO = "mebel"; 
+const FOLDER = "";    
 
 const url = FOLDER
   ? `https://api.github.com/repos/${USER}/${REPO}/contents/\${FOLDER}`
@@ -45,7 +45,6 @@ fetch(url)
       return;
     }
 
-    // Фильтруем: только файлы, исключаем index.html
     const html = items
       .filter(f => f.type === "file" && f.name.toLowerCase() !== "index.html")
       .map(f => {
@@ -53,7 +52,8 @@ fetch(url)
         const ext = extMatch ? extMatch.toUpperCase() : "FILE";
         const nameWithoutExt = f.name.replace(/\.[^.\s]+\$/, "");
         
-        return `<a class="file" href="${encodeURI(f.path)}">${nameWithoutExt}<span class="ext">.${ext}</span><br><small>${f.path}</small></a>`;
+        // ИЗМЕНЕНИЕ ЗДЕСЬ: добавлен атрибут download
+        return `<a class="file" href="${encodeURI(f.path)}" download>${nameWithoutExt}<span class="ext">.${ext}</span><br><small>${f.path}</small></a>`;
       })
       .join("");
 
