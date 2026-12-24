@@ -29,7 +29,8 @@
     position: absolute; top: 50%; left: 50%;
     transform-origin: center center;
     cursor: grab; user-select: none; -webkit-user-drag: none;
-    max-width: 95vw; max-height: 95vh; /* Ограничиваем размер картинки на этапе CSS */
+    max-width: 95vw; max-height: 95vh;
+    will-change: transform; /* Подсказка браузеру для оптимизации */
   }
   #viewer img.dragging { cursor: grabbing; }
   #viewer .close {
@@ -63,20 +64,17 @@
 const USER = "evgenijzaklucaev-code";
 const REPO = "mebel";
 
-// Получаем текущую папку из URL (?folder=папка1) или оставляем пустую
 const params = new URLSearchParams(window.location.search);
 const FOLDER = params.get("folder") || "";
 
-// Формируем URL БЕЗ шаблонных строк, чтобы ничего не ломалось
 const baseUrl = "https://api.github.com/repos/" + USER + "/" + REPO + "/contents";
 const url = FOLDER ? baseUrl + "/" + encodeURIComponent(FOLDER) : baseUrl;
 
-// Расширения картинок, которые открываются в просмотрщике
 var IMG_EXT = ["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg"];
 
 function isImage(name) {
   var m = name.toLowerCase().match(/\.([^.]+)\$/);
-  return m ? IMG_EXT.indexOf(m) !== -1 : false;
+  return m ? IMG_EXT.indexOf(m) !== -1 : false; [1](https://tr-page.yandex.ru/translate?lang=en-ru&url=https%3A%2F%2Fwww.thewindowsclub.com%2Fscroll-wheel-not-working-in-chrome)
 }
 
 fetch(url)
@@ -85,17 +83,14 @@ fetch(url)
     var list = document.getElementById("list");
     var backLink = document.getElementById("back-link");
 
-    // Проверка: если пришел не массив (значит, ошибка от GitHub)
     if (!Array.isArray(items)) {
       var msg = items.message ? items.message : "Неизвестная ошибка API";
       list.innerHTML = '<div class="err">Ошибка API: ' + msg + '</div>';
       return;
     }
 
-    // Если есть папка, показываем кнопку «Назад»
     if (FOLDER) {
       backLink.style.display = "inline-block";
-      // Логика возврата на уровень выше
       var lastSlash = FOLDER.lastIndexOf('/');
       if (lastSlash === -1) {
         backLink.href = "?";
@@ -108,21 +103,16 @@ fetch(url)
       .filter(function(f) { return f.name.toLowerCase() !== "index.html"; })
       .map(function(f) {
         var name = f.name;
-        // Убираем расширение
         name = name.replace(/\.[^.]+\$/, "");
-        // Убираем « - 3D» и тире в конце
         name = name.replace(/\s*-\s*3D\$/i, "");
         name = name.replace(/\s*-\s*\$/, "");
 
         if (f.type === "dir") {
-          // Это папка
           var newFolder = FOLDER ? FOLDER + "/" + f.name : f.name;
           return '<a class="item folder" href="?folder=' + encodeURIComponent(newFolder) + '">📁 ' + name + '</a>';
         } else if (isImage(f.name)) {
-          // Это картинка — открываем в просмотрщике
           return '<a class="item file img-item" data-full="' + encodeURI(f.path) + '" href="#">🖼️ ' + name + '</a>';
         } else {
-          // Это файл
           return '<a class="item file" href="' + encodeURI(f.path) + '">📄 ' + name + '</a>';
         }
       })
@@ -130,7 +120,6 @@ fetch(url)
 
     list.innerHTML = html || "В этой папке нет файлов (кроме index.html).";
 
-    // Навешиваем открытие просмотрщика на картинки
     var imgs = document.querySelectorAll(".img-item");
     for (var i = 0; i < imgs.length; i++) {
       imgs[i].addEventListener("click", function(e) {
@@ -143,7 +132,7 @@ fetch(url)
     document.getElementById("list").innerHTML = '<div class="err">Не удалось загрузить данные: ' + e.message + '</div>';
   });
 
-/* ---------- Просмотрщик картинок (как в Windows) ---------- */
+/* ---------- Оптимизированный просмотрщик картинок ---------- */
 
 var viewer = document.getElementById("viewer");
 var img = document.getElementById("viewer-img");
@@ -155,34 +144,30 @@ function apply() {
 }
 
 function openViewer(src) {
-  // Сбрасываем масштаб и позицию
   scale = 1; tx = 0; ty = 0;
   img.style.transform = "translate(0, 0) scale(1)";
-  img.style.opacity = "0"; // Скрываем, пока грузится
+  img.style.opacity = "0";
   img.src = src;
-  
-  // Ждем загрузки картинки, чтобы посчитать масштаб
+
   img.onload = function() {
     var vw = window.innerWidth;
     var vh = window.innerHeight;
     var iw = img.naturalWidth;
     var ih = img.naturalHeight;
-    
-    // Считаем масштаб, чтобы картинка влезала в экран
+
     var scaleW = vw * 0.95 / iw;
     var scaleH = vh * 0.95 / ih;
-    var initialScale = Math.min(scaleW, scaleH, 1); // Не больше 1 (реальный размер)
-    
+    var initialScale = Math.min(scaleW, scaleH, 1);
+
     scale = initialScale;
     tx = 0; ty = 0;
     apply();
-    
-    // Показываем просмотрщик
+
     viewer.style.display = "block";
     document.body.style.overflow = "hidden";
     img.style.opacity = "1";
   };
-  
+
   img.onerror = function() {
     closeViewer();
     alert("Не удалось загрузить изображение");
@@ -195,26 +180,29 @@ function closeViewer() {
   document.body.style.overflow = "";
 }
 
-// Закрытие
 viewer.querySelector(".close").addEventListener("click", closeViewer);
+
 document.addEventListener("keydown", function(e) {
   if (e.key === "Escape" && viewer.style.display === "block") closeViewer();
 });
 
-// Зум колесиком (к точке под курсором, как в Windows)
+// Оптимизированное колесо: только шаги, без лишних вычислений
 viewer.addEventListener("wheel", function(e) {
-  e.preventDefault();
+  e.preventDefault(); // Обязательно: отключаем стандартную прокрутку
+  var factor = e.deltaY < 0 ? 1.2 : 0.8333; // 1.2 и ~1/1.2
+  var newScale = Math.min(50, Math.max(0.1, scale * factor));
+  
+  // Центрируем зум относительно курсора
   var rect = viewer.getBoundingClientRect();
   var cx = e.clientX - rect.left - rect.width / 2;
   var cy = e.clientY - rect.top - rect.height / 2;
-  var factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
-  var newScale = Math.min(50, Math.max(0.1, scale * factor));
   var k = newScale / scale;
+  
   tx = cx - k * (cx - tx);
   ty = cy - k * (cy - ty);
   scale = newScale;
   apply();
-}, { passive: false });
+}, { passive: false }); // Важно: passive false, чтобы preventDefault работал
 
 // Перетаскивание мышью
 img.addEventListener("mousedown", function(e) {
@@ -223,6 +211,7 @@ img.addEventListener("mousedown", function(e) {
   lastX = e.clientX; lastY = e.clientY;
   img.classList.add("dragging");
 });
+
 document.addEventListener("mousemove", function(e) {
   if (!dragging) return;
   tx += e.clientX - lastX;
@@ -230,32 +219,37 @@ document.addEventListener("mousemove", function(e) {
   lastX = e.clientX; lastY = e.clientY;
   apply();
 });
+
 document.addEventListener("mouseup", function() {
   dragging = false;
   img.classList.remove("dragging");
 });
 
-// Двойной клик — сброс масштаба и положения
+// Сброс по двойному клику
 img.addEventListener("dblclick", function() {
   scale = 1; tx = 0; ty = 0;
   apply();
 });
 
-// Перетаскивание пальцем на телефоне
+// Поддержка тач-устройств
 img.addEventListener("touchstart", function(e) {
   if (e.touches.length === 1) {
     dragging = true;
-    lastX = e.touches.clientX; lastY = e.touches.clientY;
+    lastX = e.touches.clientX;
+    lastY = e.touches.clientY;
   }
 }, { passive: true });
+
 img.addEventListener("touchmove", function(e) {
   if (dragging && e.touches.length === 1) {
     tx += e.touches.clientX - lastX;
     ty += e.touches.clientY - lastY;
-    lastX = e.touches.clientX; lastY = e.touches.clientY;
+    lastX = e.touches.clientX;
+    lastY = e.touches.clientY;
     apply();
   }
 }, { passive: true });
+
 img.addEventListener("touchend", function() { dragging = false; });
 </script>
 </body>
