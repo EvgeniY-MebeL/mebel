@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>OBJ вьювер PRO</title>
+<style>
+ html,body{margin:0;height:100%;overflow:hidden;background:#eef1f5;font:14px/1.4 system-ui,sans-serif}
+ #bar{position:fixed;top:10px;left:10px;right:10px;display:flex;gap:8px;flex-wrap:wrap;z-index:2}
+ button{padding:8px 12px;border:0;border-radius:8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer;font-size:14px}
+ button.on{background:#2b6cb8;color:#fff}
+ #info{position:fixed;bottom:8px;left:10px;color:#223;background:rgba(255,255,255,.85);padding:6px 12px;border-radius:8px;z-index:2;display:none;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+ #empty{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#778;pointer-events:none;text-align:center;padding:20px}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="bar">
+ <button id="btnOpen">Открыть модель</button>
+ <button id="btnEdges">Рёбра</button>
+ <button id="btnGrid">Сетка</button>
+ <button id="btnSpin">Вращение</button>
+ <button id="btnShot">Скриншот</button>
+ <button id="btnSave">Сохранить HTML</button>
+ <button id="btnReset">Сброс вида</button>
+</div>
+<div id="info"></div>
+<div id="empty">Перетащите сюда OBJ (можно сразу с MTL и текстурами)<br>или нажмите «Открыть модель»</div>
+<input id="file" type="file" accept=".obj,.txt,.mtl,.png,.jpg,.jpeg,.webp,.bmp" multiple hidden>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xeef1f5);
+const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,0.01,500);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;
+controls.autoRotateSpeed=2.0;
+scene.add(new THREE.HemisphereLight(0xffffff,0x8d8d8d,1.2));
+const dl=new THREE.DirectionalLight(0xffffff,1.5);dl.position.set(3,6,4);scene.add(dl);
+const dl2=new THREE.DirectionalLight(0xffffff,0.5);dl2.position.set(-4,2,-3);scene.add(dl2);
+
+let current=null,edgeObjs=[],grid=null;
+let matsMap={},imgs={};
+let objText=null,lastName='',edgesOn=false,lastH=0.75;
+const edgeMat=new THREE.LineBasicMaterial({color:0x2b3a55});
+const defaultMat=new THREE.MeshStandardMaterial({color:0xc9a06a,roughness:0.65});
+const $=id=>document.getElementById(id);
+
+function basename(p){return p.split(/[\\\/]/).pop().toLowerCase();}
+function parseMTL(text){
+ const out={};let cur=null;
+ for(let raw of text.split('\n')){
+  const t=raw.trim().split(/\s+/);
+  if(t[0]==='newmtl'){cur=t.slice(1).join(' ');out[cur]={kd:[0.8,0.8,0.8],map:null};}
+  else if(cur){
+   if(t[0]==='Kd'&&t.length>=4)out[cur].kd=[+t[1],+t[2],+t[3]];
+   else if(t[0]==='map_Kd')out[cur].map=t.slice(1).join(' ');
+  }
+ }
+ return out;
+}
+function applyMaterials(obj){
+ obj.traverse(o=>{
+  if(!o.isMesh)return;
+  const m=matsMap[o.name]||matsMap[basename(o.name)];
+  let mat=defaultMat;
+  if(m){
+   const opts={color:new THREE.Color(m.kd[0],m.kd[1],m.kd[2]),roughness:0.65};
+   if(m.map&&imgs[basename(m.map)]){
+    const tex=new THREE.TextureLoader().load(imgs[basename(m.map)]);
+    tex.colorSpace=THREE.SRGBColorSpace;opts.map=tex;
+   }
+   mat=new THREE.MeshStandardMaterial(opts);
+  }
+  o.material=mat;
+ });
+}
+function show(obj,label){
+ if(current)scene.remove(current);
+ edgeObjs=[];
+ if(grid){scene.remove(grid);grid=null;}
+ const box=new THREE.Box3().setFromObject(obj);
+ const size=box.getSize(new THREE.Vector3());
+ const c=box.getCenter(new THREE.Vector3());
+ const maxD=Math.max(size.x,size.y,size.z)||1;
+ obj.position.sub(c);
+ obj.scale.setScalar(1.5/maxD);
+ const box2=new THREE.Box3().setFromObject(obj);
+ obj.position.y-=box2.min.y;
+ obj.traverse(o=>{
+  if(o.isMesh){
+   const e=new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry,20),edgeMat);
+   e.visible=edgesOn;o.add(e);edgeObjs.push(e);
+  }
+ });
+ const gsize=Math.ceil(maxD*3);
+ grid=new THREE.GridHelper(gsize,Math.max(4,Math.round(gsize*2)),0x9aa6b8,0xc9d2de);
+ scene.add(grid);
+ scene.add(obj);
+ current=obj;
+ lastH=size.y/maxD*1.5;
+ const d=1.5*1.7;
+ camera.position.set(d*0.8,lastH*0.7+0.3,d*0.9);
+ controls.target.set(0,lastH/2,0);
+ controls.update();
+ const el=$('info');
+ el.textContent=(label?label+' · ':'')+'Размер: '+Math.round(size.x*1000)+' × '+Math.round(size.y*1000)+' × '+Math.round(size.z*1000)+' мм';
+ el.style.display='block';
+ $('empty').style.display='none';
+}
+function handleFiles(list){
+ let objFile=null,mtlFile=null;imgs={};
+ for(const f of list){
+  const n=f.name.toLowerCase();
+  if(n.endsWith('.obj')||n.endsWith('.txt'))objFile=objFile||f;
+  else if(n.endsWith('.mtl'))mtlFile=mtlFile||f;
+  else if(/\.(png|jpe?g|webp|bmp)$/.test(n))imgs[basename(f.name)]=URL.createObjectURL(f);
+ }
+ if(!objFile)return;
+ Promise.all([objFile.text(),mtlFile?mtlFile.text():Promise.resolve(null)]).then(r=>{
+  matsMap=r[1]?parseMTL(r[1]):{};
+  objText=r[0];lastName=objFile.name;
+  show(new OBJLoader().parse(objText),objFile.name);
+ });
+}
+
+function buildEmbedded(objText,name){
+ const safe=objText.replace(/<\/script/gi,'<\\/script');
+ const L=[
+ '<!DOCTYPE html>','<html lang="ru">','<head>','<meta charset="utf-8">',
+ '<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">',
+ '<title>3D: '+(name||'модель')+'</title>',
+ '<style>html,body{margin:0;height:100%;overflow:hidden;background:#eef1f5}#hint{position:fixed;bottom:8px;left:10px;color:#667;font:12px/1.4 sans-serif}</style>',
+ '<script type="importmap">',
+ '{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}',
+ '<\/script>','</head>','<body>',
+ '<div id="hint">Вращение: мышь или палец · Зум: колесо или щипок</div>',
+ '<script type="text/plain" id="objdata">'+safe+'<\/script>',
+ '<script type="module">',
+ "import * as THREE from 'three';",
+ "import {OrbitControls} from 'three/addons/controls/OrbitControls.js';",
+ "import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';",
+ "const scene=new THREE.Scene();scene.background=new THREE.Color(0xeef1f5);",
+ "const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,0.01,500);",
+ "const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(devicePixelRatio);document.body.appendChild(renderer.domElement);",
+ "const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;",
+ "scene.add(new THREE.HemisphereLight(0xffffff,0x8d8d8d,1.2));",
+ "const dl=new THREE.DirectionalLight(0xffffff,1.5);dl.position.set(3,6,4);scene.add(dl);",
+ "const obj=new OBJLoader().parse(document.getElementById('objdata').textContent);",
+ "const box=new THREE.Box3().setFromObject(obj);const size=box.getSize(new THREE.Vector3());const c=box.getCenter(new THREE.Vector3());",
+ "const maxD=Math.max(size.x,size.y,size.z)||1;obj.position.sub(c);obj.scale.setScalar(1.5/maxD);",
+ "const box2=new THREE.Box3().setFromObject(obj);obj.position.y-=box2.min.y;",
+ "obj.traverse(o=>{if(o.isMesh)o.material=new THREE.MeshStandardMaterial({color:0xc9a06a,roughness:0.65});});",
+ "scene.add(obj);",
+ "const d=2.55;const h=size.y/maxD*1.5;camera.position.set(d*0.8,h*0.7+0.3,d*0.9);controls.target.set(0,h/2,0);controls.update();",
+ "addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});",
+ "renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);});",
+ '<\/script>','</body>','</html>'
+ ];
+ return L.join('\n');
+}
+
+$('btnOpen').onclick=()=>$('file').click();
+$('file').onchange=e=>{if(e.target.files.length)handleFiles(e.target.files);};
+document.addEventListener('dragover',e=>e.preventDefault());
+document.addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files.length)handleFiles(e.dataTransfer.files);});
+$('btnEdges').onclick=()=>{edgesOn=!edgesOn;$('btnEdges').classList.toggle('on',edgesOn);edgeObjs.forEach(e=>e.visible=edgesOn);};
+let gridOn=true;$('btnGrid').classList.add('on');
+$('btnGrid').onclick=()=>{gridOn=!gridOn;$('btnGrid').classList.toggle('on',gridOn);if(grid)grid.visible=gridOn;};
+$('btnSpin').onclick=()=>{controls.autoRotate=!controls.autoRotate;$('btnSpin').classList.toggle('on',controls.autoRotate);};
+$('btnReset').onclick=()=>{const d=2.55;camera.position.set(d*0.8,lastH*0.7+0.3,d*0.9);controls.target.set(0,lastH/2,0);controls.update();};
+$('btnShot').onclick=()=>{
+ renderer.render(scene,camera);
+ const a=document.createElement('a');
+ a.download='model.png';a.href=renderer.domElement.toDataURL('image/png');a.click();
+};
+$('btnSave').onclick=()=>{
+ if(!objText){alert('Сначала загрузите модель');return;}
+ const blob=new Blob([buildEmbedded(objText,lastName)],{type:'text/html'});
+ const a=document.createElement('a');
+ a.download='model_3d.html';a.href=URL.createObjectURL(blob);a.click();
+};
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);});
+</script>
+</body>
+</html>
