@@ -96,8 +96,12 @@ fetch(url)
       }
     }
 
-    var html = items
-      .filter(function(f) { return f.name.toLowerCase() !== "index.html"; })
+    // Сортировка: сначала папки, потом файлы — каждый блок в своём исходном порядке
+    var dirs = items.filter(function(f) { return f.type === "dir"; });
+    var files = items.filter(function(f) { return f.type === "file" && f.name.toLowerCase() !== "index.html"; });
+    var sorted = dirs.concat(files);
+
+    var html = sorted
       .map(function(f) {
         var name = f.name;
         name = name.replace(/\.[^.]+$/, "");
@@ -138,7 +142,7 @@ var ctx = canvas.getContext("2d");
 var srcImg = null;
 var scale = 1;
 var fitScale = 1;
-var MAX_ZOOM = 3.0;     // максимум приближения: 200% сверх размера экрана (трёхкратный размер)
+var MAX_ZOOM = 3.0;     // максимум приближения: 200% сверх размера экрана
 var ox = 0, oy = 0;
 var dpr = Math.min(window.devicePixelRatio || 1, 2);
 var drawScheduled = false;
@@ -259,7 +263,7 @@ canvas.addEventListener("dblclick", function() {
   fitToScreen();
 });
 
-// Тач: перетаскивание пальцем и зум щипком (в тех же пределах)
+// Тач: перетаскивание пальцем и зум щипком
 var touchMode = 0, tLastX = 0, tLastY = 0, tDist = 0, tStartScale = 1;
 
 canvas.addEventListener("touchstart", function(e) {
