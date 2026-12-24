@@ -15,7 +15,6 @@
   }
   .file:hover { background: #eef3ff; transform: translateX(4px); }
   .file small { color: #888; }
-  .file .ext { color: #2b6cb0; font-weight: 600; font-size: 12px; margin-left: 6px; }
   .err { color: #b00; background: #fff; padding: 12px 16px; border-radius: 10px; }
   .loading { color: #666; }
 </style>
@@ -48,12 +47,8 @@ fetch(url)
     const html = items
       .filter(f => f.type === "file" && f.name.toLowerCase() !== "index.html")
       .map(f => {
-        const extMatch = f.name.match(/\.([^.\s]+)\$/);
-        const ext = extMatch ? extMatch.toUpperCase() : "FILE";
         const nameWithoutExt = f.name.replace(/\.[^.\s]+\$/, "");
-        
-        // ИЗМЕНЕНИЕ ЗДЕСЬ: добавлен атрибут download
-        return `<a class="file" href="${encodeURI(f.path)}" download>${nameWithoutExt}<span class="ext">.${ext}</span><br><small>${f.path}</small></a>`;
+        return `<a class="file" href="${encodeURI(f.path)}">${nameWithoutExt}<br><small>\${f.path}</small></a>`;
       })
       .join("");
 
