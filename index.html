@@ -8,56 +8,81 @@
   body { font-family: system-ui, sans-serif; background: #f4f4f4; margin: 0; }
   .wrap { max-width: 720px; margin: 40px auto; padding: 0 16px; }
   h1 { font-size: 22px; }
-  .file {
+  .item {
     display: block; background: #fff; margin: 8px 0; padding: 14px 18px;
     border-radius: 10px; text-decoration: none; color: #222;
     box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: .15s;
   }
-  .file:hover { background: #eef3ff; transform: translateX(4px); }
+  .item:hover { background: #eef3ff; transform: translateX(4px); }
+  .folder { color: #0056b3; }
+  .file { color: #222; }
   .err { color: #b00; background: #fff; padding: 12px 16px; border-radius: 10px; }
   .loading { color: #666; }
+  .back { color: #666; text-decoration: none; margin-bottom: 12px; display: inline-block; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>🛋️ Мебель — все файлы</h1>
+  <a id="back-link" class="back" style="display:none" href="?">← На уровень выше</a>
   <div id="list" class="loading">Загружаю список файлов...</div>
 </div>
 
 <script>
-var USER = "evgenijzaklucaev-code";
-var REPO = "mebel";
-var FOLDER = "";
+const USER = "evgenijzaklucaev-code";
+const REPO = "mebel";
 
-var url = FOLDER
-  ? "https://api.github.com/repos/" + USER + "/" + REPO + "/contents/" + FOLDER
-  : "https://api.github.com/repos/" + USER + "/" + REPO + "/contents";
+// Получаем текущую папку из URL (?folder=папка1) или оставляем пустую
+const params = new URLSearchParams(window.location.search);
+const FOLDER = params.get("folder") || "";
+
+const url = FOLDER
+  ? `https://api.github.com/repos/${USER}/${REPO}/contents/\${encodeURIComponent(FOLDER)}`
+  : `https://api.github.com/repos/${USER}/${REPO}/contents`;
 
 fetch(url)
-  .then(function(r) { return r.json(); })
-  .then(function(items) {
-    var list = document.getElementById("list");
+  .then(r => r.json())
+  .then(items => {
+    const list = document.getElementById("list");
+    const backLink = document.getElementById("back-link");
 
     if (!Array.isArray(items)) {
-      list.innerHTML = '<div class="err">Ошибка API: ' + (items.message || "неизвестная") + '</div>';
+      list.innerHTML = `<div class="err">Ошибка API: \${items.message || "неизвестная"}</div>`;
       return;
     }
 
-    var html = items
-      .filter(function(f) { return f.type === "file" && f.name.toLowerCase() !== "index.html"; })
-      .map(function(f) {
-        var name = f.name.replace(/\.[^.]+$/, "");      // убрать расширение (.html, .jpg и т.д.)
-        name = name.replace(/\s*-\s*3D$/i, "");          // убрать " - 3D" в конце
-        name = name.replace(/\s*-\s*$/, "");             // убрать тире, если осталось
-        return '<a class="file" href="' + encodeURI(f.path) + '">' + name + '</a>';
+    // Если есть папка, показываем кнопку «Назад»
+    if (FOLDER) {
+      backLink.style.display = "inline-block";
+      backLink.href = FOLDER.lastIndexOf('/') === -1 ? "?" : `?folder=\${FOLDER.substring(0, FOLDER.lastIndexOf('/'))}`;
+    }
+
+    const html = items
+      .filter(f => f.name.toLowerCase() !== "index.html")
+      .map(f => {
+        let name = f.name;
+        // Убираем расширение
+        name = name.replace(/\.[^.]+\$/, "");
+        // Убираем « - 3D» и тире в конце
+        name = name.replace(/\s*-\s*3D\$/i, "");
+        name = name.replace(/\s*-\s*\$/, "");
+
+        if (f.type === "dir") {
+          // Это папка: добавляем параметр folder
+          const newFolder = FOLDER ? `${FOLDER}/${f.name}` : f.name;
+          return `<a class="item folder" href="?folder=${encodeURIComponent(newFolder)}">📁 ${name}</a>`;
+        } else {
+          // Это файл: ссылка на сам файл
+          return `<a class="item file" href="${encodeURI(f.path)}">📄 ${name}</a>`;
+        }
       })
       .join("");
 
-    list.innerHTML = html || "В репозитории нет файлов (кроме index.html).";
+    list.innerHTML = html || "В этой папке нет файлов (кроме index.html).";
   })
-  .catch(function(e) {
+  .catch(e => {
     document.getElementById("list").innerHTML =
-      '<div class="err">Не удалось загрузить данные: ' + e.message + '</div>';
+      `<div class="err">Не удалось загрузить данные: \${e.message}</div>`;
   });
 </script>
 </body>
