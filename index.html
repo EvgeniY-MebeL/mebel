@@ -54,7 +54,7 @@
 <div id="viewer">
   <button class="close" title="Закрыть (Esc)">✕</button>
   <canvas id="viewer-canvas"></canvas>
-  <div class="hint">Колесо — масштаб · перетаскивание — перемещение · двойной клик — сброс · Esc — закрыть</div>
+  <div class="hint">Колесо — приближение (максимум +30%) · перетаскивание — перемещение · двойной клик — сброс · Esc — закрыть</div>
 </div>
 
 <script>
@@ -135,9 +135,11 @@ var viewer = document.getElementById("viewer");
 var canvas = document.getElementById("viewer-canvas");
 var ctx = canvas.getContext("2d");
 
-var srcImg = null;          // загруженная картинка
-var scale = 1;              // текущий масштаб
-var ox = 0, oy = 0;         // смещение центра картинки от центра экрана
+var srcImg = null;
+var scale = 1;
+var fitScale = 1;
+var MAX_ZOOM = 1.3;     // максимум приближения: всего 30% сверх размера экрана
+var ox = 0, oy = 0;
 var dpr = Math.min(window.devicePixelRatio || 1, 2);
 var drawScheduled = false;
 
@@ -171,12 +173,13 @@ function draw() {
   ctx.drawImage(srcImg, dx, dy, dw, dh);
 }
 
-// Вписать картинку в экран (как «Вписать» в просмотрщике Windows)
+// Вписать картинку в экран — это минимально возможный размер
 function fitToScreen() {
   if (!srcImg) return;
   var vw = window.innerWidth * 0.95;
   var vh = window.innerHeight * 0.95;
-  scale = Math.min(vw / srcImg.width, vh / srcImg.height);
+  fitScale = Math.min(vw / srcImg.width, vh / srcImg.height);
+  scale = fitScale;
   ox = 0; oy = 0;
   requestDraw();
 }
@@ -208,19 +211,25 @@ document.addEventListener("keydown", function(e) {
   if (e.key === "Escape" && viewer.style.display === "block") closeViewer();
 });
 
-// Зум колесиком — к точке под курсором
+// Колесо: приближение только в пределах +30% от размера экрана
 canvas.addEventListener("wheel", function(e) {
   e.preventDefault();
   if (!srcImg) return;
   var rect = canvas.getBoundingClientRect();
   var mx = e.clientX - rect.left - rect.width / 2;
   var my = e.clientY - rect.top - rect.height / 2;
-  var factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
-  var newScale = Math.min(30, Math.max(0.02, scale * factor));
+
+  var factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+  var newScale = Math.min(fitScale * MAX_ZOOM, Math.max(fitScale, scale * factor));
   var k = newScale / scale;
+
   ox = mx - k * (mx - ox);
   oy = my - k * (my - oy);
   scale = newScale;
+
+  // Если вернулись к размеру экрана — центрируем картинку
+  if (Math.abs(scale - fitScale) < 0.0001) { ox = 0; oy = 0; }
+
   requestDraw();
 }, { passive: false });
 
@@ -250,7 +259,7 @@ canvas.addEventListener("dblclick", function() {
   fitToScreen();
 });
 
-// Тач: перетаскивание пальцем и зум щипком
+// Тач: перетаскивание пальцем и зум щипком (в тех же пределах +30%)
 var touchMode = 0, tLastX = 0, tLastY = 0, tDist = 0, tStartScale = 1;
 
 canvas.addEventListener("touchstart", function(e) {
@@ -283,7 +292,7 @@ canvas.addEventListener("touchmove", function(e) {
       e.touches[0].clientY - e.touches[1].clientY
     );
     if (tDist > 0) {
-      scale = Math.min(30, Math.max(0.02, tStartScale * d / tDist));
+      scale = Math.min(fitScale * MAX_ZOOM, Math.max(fitScale, tStartScale * d / tDist));
       requestDraw();
     }
   }
