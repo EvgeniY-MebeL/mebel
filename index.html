@@ -36,31 +36,39 @@ const REPO = "mebel";
 const params = new URLSearchParams(window.location.search);
 const FOLDER = params.get("folder") || "";
 
-const url = FOLDER
-  ? `https://api.github.com/repos/${USER}/${REPO}/contents/\${encodeURIComponent(FOLDER)}`
-  : `https://api.github.com/repos/${USER}/${REPO}/contents`;
+// Формируем URL БЕЗ шаблонных строк, чтобы ничего не ломалось
+const baseUrl = "https://api.github.com/repos/" + USER + "/" + REPO + "/contents";
+const url = FOLDER ? baseUrl + "/" + encodeURIComponent(FOLDER) : baseUrl;
 
 fetch(url)
-  .then(r => r.json())
-  .then(items => {
-    const list = document.getElementById("list");
-    const backLink = document.getElementById("back-link");
+  .then(function(r) { return r.json(); })
+  .then(function(items) {
+    var list = document.getElementById("list");
+    var backLink = document.getElementById("back-link");
 
+    // Проверка: если пришел не массив (значит, ошибка от GitHub)
     if (!Array.isArray(items)) {
-      list.innerHTML = `<div class="err">Ошибка API: \${items.message || "неизвестная"}</div>`;
+      var msg = items.message ? items.message : "Неизвестная ошибка API";
+      list.innerHTML = '<div class="err">Ошибка API: ' + msg + '</div>';
       return;
     }
 
     // Если есть папка, показываем кнопку «Назад»
     if (FOLDER) {
       backLink.style.display = "inline-block";
-      backLink.href = FOLDER.lastIndexOf('/') === -1 ? "?" : `?folder=\${FOLDER.substring(0, FOLDER.lastIndexOf('/'))}`;
+      // Логика возврата на уровень выше
+      var lastSlash = FOLDER.lastIndexOf('/');
+      if (lastSlash === -1) {
+        backLink.href = "?";
+      } else {
+        backLink.href = "?folder=" + encodeURIComponent(FOLDER.substring(0, lastSlash));
+      }
     }
 
-    const html = items
-      .filter(f => f.name.toLowerCase() !== "index.html")
-      .map(f => {
-        let name = f.name;
+    var html = items
+      .filter(function(f) { return f.name.toLowerCase() !== "index.html"; })
+      .map(function(f) {
+        var name = f.name;
         // Убираем расширение
         name = name.replace(/\.[^.]+\$/, "");
         // Убираем « - 3D» и тире в конце
@@ -68,21 +76,20 @@ fetch(url)
         name = name.replace(/\s*-\s*\$/, "");
 
         if (f.type === "dir") {
-          // Это папка: добавляем параметр folder
-          const newFolder = FOLDER ? `${FOLDER}/${f.name}` : f.name;
-          return `<a class="item folder" href="?folder=${encodeURIComponent(newFolder)}">📁 ${name}</a>`;
+          // Это папка
+          var newFolder = FOLDER ? FOLDER + "/" + f.name : f.name;
+          return '<a class="item folder" href="?folder=' + encodeURIComponent(newFolder) + '">📁 ' + name + '</a>';
         } else {
-          // Это файл: ссылка на сам файл
-          return `<a class="item file" href="${encodeURI(f.path)}">📄 ${name}</a>`;
+          // Это файл
+          return '<a class="item file" href="' + encodeURI(f.path) + '">📄 ' + name + '</a>';
         }
       })
       .join("");
 
     list.innerHTML = html || "В этой папке нет файлов (кроме index.html).";
   })
-  .catch(e => {
-    document.getElementById("list").innerHTML =
-      `<div class="err">Не удалось загрузить данные: \${e.message}</div>`;
+  .catch(function(e) {
+    document.getElementById("list").innerHTML = '<div class="err">Не удалось загрузить данные: ' + e.message + '</div>';
   });
 </script>
 </body>
