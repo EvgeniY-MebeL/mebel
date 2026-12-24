@@ -47,7 +47,6 @@ fetch(url)
       .filter(f => f.type === "file" && f.name.toLowerCase() !== "index.html")
       .map(f => {
         const nameWithoutExt = f.name.replace(/\.[^.\s]+\$/, "");
-        // Оставляем только имя файла без расширения и без пути
         return `<a class="file" href="${encodeURI(f.path)}">${nameWithoutExt}</a>`;
       })
       .join("");
