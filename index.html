@@ -25,42 +25,39 @@
 </div>
 
 <script>
-const USER = "evgenijzaklucaev-code";
-const REPO = "mebel"; 
-const FOLDER = "";    
+var USER = "evgenijzaklucaev-code";
+var REPO = "mebel";
+var FOLDER = "";
 
-const url = FOLDER
-  ? `https://api.github.com/repos/${USER}/${REPO}/contents/\${FOLDER}`
-  : `https://api.github.com/repos/${USER}/${REPO}/contents`;
+var url = FOLDER
+  ? "https://api.github.com/repos/" + USER + "/" + REPO + "/contents/" + FOLDER
+  : "https://api.github.com/repos/" + USER + "/" + REPO + "/contents";
 
 fetch(url)
-  .then(r => r.json())
-  .then(items => {
-    const list = document.getElementById("list");
+  .then(function(r) { return r.json(); })
+  .then(function(items) {
+    var list = document.getElementById("list");
 
     if (!Array.isArray(items)) {
-      list.innerHTML = `<div class="err">Ошибка API: \${items.message || "неизвестная"}</div>`;
+      list.innerHTML = '<div class="err">Ошибка API: ' + (items.message || "неизвестная") + '</div>';
       return;
     }
 
-    const html = items
-      .filter(f => f.type === "file" && f.name.toLowerCase() !== "index.html")
-      .map(f => {
-        // Удаляем расширение (например, .html, .jpg)
-        let name = f.name.replace(/\.[^.\s]+\$/, "");
-        // Если в конце осталось " - 3D" или просто " - ", убираем это
-        name = name.replace(/\s*-\s*3D\$/i, "");
-        name = name.replace(/\s*-\s*\$/, "");
-        
-        return `<a class="file" href="${encodeURI(f.path)}">${name}</a>`;
+    var html = items
+      .filter(function(f) { return f.type === "file" && f.name.toLowerCase() !== "index.html"; })
+      .map(function(f) {
+        var name = f.name.replace(/\.[^.]+$/, "");      // убрать расширение (.html, .jpg и т.д.)
+        name = name.replace(/\s*-\s*3D$/i, "");          // убрать " - 3D" в конце
+        name = name.replace(/\s*-\s*$/, "");             // убрать тире, если осталось
+        return '<a class="file" href="' + encodeURI(f.path) + '">' + name + '</a>';
       })
       .join("");
 
     list.innerHTML = html || "В репозитории нет файлов (кроме index.html).";
   })
-  .catch(e => {
+  .catch(function(e) {
     document.getElementById("list").innerHTML =
-      `<div class="err">Не удалось загрузить данные: \${e.message}</div>`;
+      '<div class="err">Не удалось загрузить данные: ' + e.message + '</div>';
   });
 </script>
 </body>
