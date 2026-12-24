@@ -19,6 +19,29 @@
   .err { color: #b00; background: #fff; padding: 12px 16px; border-radius: 10px; }
   .loading { color: #666; }
   .back { color: #666; text-decoration: none; margin-bottom: 12px; display: inline-block; }
+
+  /* Просмотрщик картинок */
+  #viewer {
+    display: none; position: fixed; inset: 0; z-index: 1000;
+    background: rgba(20,20,20,.95); overflow: hidden;
+  }
+  #viewer img {
+    position: absolute; top: 50%; left: 50%;
+    transform-origin: center center;
+    cursor: grab; user-select: none; -webkit-user-drag: none;
+  }
+  #viewer img.dragging { cursor: grabbing; }
+  #viewer .close {
+    position: absolute; top: 14px; right: 18px; z-index: 1001;
+    background: rgba(255,255,255,.15); color: #fff; border: none;
+    font-size: 26px; width: 44px; height: 44px; border-radius: 50%;
+    cursor: pointer; line-height: 1;
+  }
+  #viewer .close:hover { background: rgba(255,255,255,.3); }
+  #viewer .hint {
+    position: absolute; bottom: 14px; left: 0; right: 0; text-align: center;
+    color: rgba(255,255,255,.6); font-size: 13px; pointer-events: none;
+  }
 </style>
 </head>
 <body>
@@ -26,6 +49,13 @@
   <h1>🛋️ Мебель — все файлы</h1>
   <a id="back-link" class="back" style="display:none" href="?">← На уровень выше</a>
   <div id="list" class="loading">Загружаю список файлов...</div>
+</div>
+
+<!-- Просмотрщик картинок -->
+<div id="viewer">
+  <button class="close" title="Закрыть (Esc)">✕</button>
+  <img id="viewer-img" alt="">
+  <div class="hint">Колесо — масштаб · перетаскивание мышью — перемещение · двойной клик — сброс</div>
 </div>
 
 <script>
@@ -39,6 +69,14 @@ const FOLDER = params.get("folder") || "";
 // Формируем URL БЕЗ шаблонных строк, чтобы ничего не ломалось
 const baseUrl = "https://api.github.com/repos/" + USER + "/" + REPO + "/contents";
 const url = FOLDER ? baseUrl + "/" + encodeURIComponent(FOLDER) : baseUrl;
+
+// Расширения картинок, которые открываются в просмотрщике
+var IMG_EXT = ["jpg", "jpeg", "png", "gif", "webp", "bmp", "svg"];
+
+function isImage(name) {
+  var m = name.toLowerCase().match(/\.([^.]+)$/);
+  return m ? IMG_EXT.indexOf(m[1]) !== -1 : false;
+}
 
 fetch(url)
   .then(function(r) { return r.json(); })
@@ -70,15 +108,18 @@ fetch(url)
       .map(function(f) {
         var name = f.name;
         // Убираем расширение
-        name = name.replace(/\.[^.]+\$/, "");
+        name = name.replace(/\.[^.]+$/, "");
         // Убираем « - 3D» и тире в конце
-        name = name.replace(/\s*-\s*3D\$/i, "");
-        name = name.replace(/\s*-\s*\$/, "");
+        name = name.replace(/\s*-\s*3D$/i, "");
+        name = name.replace(/\s*-\s*$/, "");
 
         if (f.type === "dir") {
           // Это папка
           var newFolder = FOLDER ? FOLDER + "/" + f.name : f.name;
           return '<a class="item folder" href="?folder=' + encodeURIComponent(newFolder) + '">📁 ' + name + '</a>';
+        } else if (isImage(f.name)) {
+          // Это картинка — открываем в просмотрщике
+          return '<a class="item file img-item" data-full="' + encodeURI(f.path) + '" href="#">🖼️ ' + name + '</a>';
         } else {
           // Это файл
           return '<a class="item file" href="' + encodeURI(f.path) + '">📄 ' + name + '</a>';
@@ -87,10 +128,107 @@ fetch(url)
       .join("");
 
     list.innerHTML = html || "В этой папке нет файлов (кроме index.html).";
+
+    // Навешиваем открытие просмотрщика на картинки
+    var imgs = document.querySelectorAll(".img-item");
+    for (var i = 0; i < imgs.length; i++) {
+      imgs[i].addEventListener("click", function(e) {
+        e.preventDefault();
+        openViewer(this.getAttribute("data-full"));
+      });
+    }
   })
   .catch(function(e) {
     document.getElementById("list").innerHTML = '<div class="err">Не удалось загрузить данные: ' + e.message + '</div>';
   });
+
+/* ---------- Просмотрщик картинок (как в Windows) ---------- */
+
+var viewer = document.getElementById("viewer");
+var img = document.getElementById("viewer-img");
+var scale = 1, tx = 0, ty = 0;
+var dragging = false, lastX = 0, lastY = 0;
+
+function apply() {
+  img.style.transform = "translate(" + tx + "px, " + ty + "px) scale(" + scale + ")";
+}
+
+function openViewer(src) {
+  scale = 1; tx = 0; ty = 0;
+  img.src = src;
+  apply();
+  viewer.style.display = "block";
+  document.body.style.overflow = "hidden"; // не прокручивать страницу под просмотрщиком
+}
+
+function closeViewer() {
+  viewer.style.display = "none";
+  img.src = "";
+  document.body.style.overflow = "";
+}
+
+// Закрытие
+viewer.querySelector(".close").addEventListener("click", closeViewer);
+document.addEventListener("keydown", function(e) {
+  if (e.key === "Escape" && viewer.style.display === "block") closeViewer();
+});
+
+// Зум колесиком (к точке под курсором, как в Windows)
+viewer.addEventListener("wheel", function(e) {
+  e.preventDefault();
+  var rect = viewer.getBoundingClientRect();
+  var cx = e.clientX - rect.left - rect.width / 2;
+  var cy = e.clientY - rect.top - rect.height / 2;
+  var factor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+  var newScale = Math.min(50, Math.max(0.1, scale * factor));
+  var k = newScale / scale;
+  tx = cx - k * (cx - tx);
+  ty = cy - k * (cy - ty);
+  scale = newScale;
+  apply();
+}, { passive: false });
+
+// Перетаскивание мышью
+img.addEventListener("mousedown", function(e) {
+  e.preventDefault();
+  dragging = true;
+  lastX = e.clientX; lastY = e.clientY;
+  img.classList.add("dragging");
+});
+document.addEventListener("mousemove", function(e) {
+  if (!dragging) return;
+  tx += e.clientX - lastX;
+  ty += e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  apply();
+});
+document.addEventListener("mouseup", function() {
+  dragging = false;
+  img.classList.remove("dragging");
+});
+
+// Двойной клик — сброс масштаба и положения
+img.addEventListener("dblclick", function() {
+  scale = 1; tx = 0; ty = 0;
+  apply();
+});
+
+// Перетаскивание пальцем на телефоне
+img.addEventListener("touchstart", function(e) {
+  if (e.touches.length === 1) {
+    dragging = true;
+    lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+  }
+}, { passive: true });
+img.addEventListener("touchmove", function(e) {
+  if (dragging && e.touches.length === 1) {
+    tx += e.touches[0].clientX - lastX;
+    ty += e.touches[0].clientY - lastY;
+    lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+    apply();
+  }
+}, { passive: true });
+img.addEventListener("touchend", function() { dragging = false; });
 </script>
 </body>
 </html>
