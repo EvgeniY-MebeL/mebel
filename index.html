@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3D-модели — список файлов</title>
+<title>Мебель — список файлов</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #f4f4f4; margin: 0; }
   .wrap { max-width: 720px; margin: 40px auto; padding: 0 16px; }
@@ -15,24 +15,54 @@
   }
   .file:hover { background: #eef3ff; transform: translateX(4px); }
   .file small { color: #888; }
+  .file .ext { color: #2b6cb0; font-weight: 600; font-size: 12px; margin-left: 6px; }
+  .err { color: #b00; background: #fff; padding: 12px 16px; border-radius: 10px; }
+  .loading { color: #666; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>📁 3D-модели</h1>
-
-  <!-- ===== СПИСОК ФАЙЛОВ — добавляй по одному ===== -->
-
-  <!-- HTML-файлы -->
-  <a class="file" href="Шкаф прихожая вар 3 - 3D.html">Шкаф прихожая вар 3 - 3D<br><small>Шкаф прихожая вар 3 - 3D.html</small></a>
-
-  <!-- Любые другие файлы: картинка, pdf, архив и т.д. -->
-  <!-- <a class="file" href="фото-шкафа.jpg">фото-шкафа<br><small>фото-шкафа.jpg</small></a> -->
-  <!-- <a class="file" href="чертёж.pdf">чертёж<br><small>чертёж.pdf</small></a> -->
-  <!-- <a class="file" href="проект.bazis">проект<br><small>проект.bazis</small></a> -->
-
-  <!-- ===== КОНЕЦ СПИСКА ===== -->
-
+  <h1>🛋️ Мебель — все файлы</h1>
+  <div id="list" class="loading">Загружаю список файлов...</div>
 </div>
+
+<script>
+const USER = "evgenijzaklucaev-code";
+const REPO = "mebel"; // Имя твоего репозитория
+const FOLDER = "";    // Пустая строка, если файлы лежат в корне
+
+const url = FOLDER
+  ? `https://api.github.com/repos/${USER}/${REPO}/contents/\${FOLDER}`
+  : `https://api.github.com/repos/${USER}/${REPO}/contents`;
+
+fetch(url)
+  .then(r => r.json())
+  .then(items => {
+    const list = document.getElementById("list");
+
+    if (!Array.isArray(items)) {
+      list.innerHTML = `<div class="err">Ошибка API: \${items.message || "неизвестная"}</div>`;
+      return;
+    }
+
+    // Фильтруем: только файлы, исключаем index.html
+    const html = items
+      .filter(f => f.type === "file" && f.name.toLowerCase() !== "index.html")
+      .map(f => {
+        const extMatch = f.name.match(/\.([^.\s]+)\$/);
+        const ext = extMatch ? extMatch.toUpperCase() : "FILE";
+        const nameWithoutExt = f.name.replace(/\.[^.\s]+\$/, "");
+        
+        return `<a class="file" href="${encodeURI(f.path)}">${nameWithoutExt}<span class="ext">.${ext}</span><br><small>${f.path}</small></a>`;
+      })
+      .join("");
+
+    list.innerHTML = html || "В репозитории нет файлов (кроме index.html).";
+  })
+  .catch(e => {
+    document.getElementById("list").innerHTML =
+      `<div class="err">Не удалось загрузить данные: \${e.message}</div>`;
+  });
+</script>
 </body>
 </html>
