@@ -54,17 +54,32 @@
     color: rgba(255,255,255,.6); font-size: 13px; pointer-events: none;
   }
 
-  /* ---------- Мобильный адаптив ---------- */
+  /* Спиннер (крутилка) */
+  #loader {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 999;
+  }
+  .spinner {
+    width: 48px; height: 48px;
+    border: 4px solid rgba(255,255,255,.2);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Мобильный адаптив */
   @media (max-width: 600px) {
     .wrap { margin: 20px auto; padding: 0 12px; }
     h1 { font-size: 18px; }
     .item {
-      padding: 20px;               /* крупнее — удобнее попадать пальцем */
+      padding: 20px;
       font-size: 18px;
       border-radius: 14px;
       margin: 10px 0;
     }
-    .item:hover { transform: none; }  /* на тач-экранах hover только мешает */
+    .item:hover { transform: none; }
     .back { font-size: 18px; padding: 10px 6px; }
     #viewer .close {
       top: 10px; right: 12px;
@@ -85,6 +100,8 @@
 <!-- Просмотрщик картинок -->
 <div id="viewer">
   <button class="close" title="Закрыть (Esc)">✕</button>
+  <!-- Крутилка -->
+  <div id="loader"><div class="spinner"></div></div>
   <canvas id="viewer-canvas"></canvas>
   <div class="hint">Колесо — приближение (максимум +200%) · перетаскивание — перемещение · двойной клик — сброс · Esc — закрыть</div>
 </div>
@@ -191,7 +208,6 @@ fetch(url)
   });
 
 /* ---------- Свайп назад (мобильные) ---------- */
-/* Свайп от левого края экрана вправо — вернуться на уровень выше */
 (function() {
   var startX = 0, startY = 0, tracking = false;
 
@@ -199,7 +215,7 @@ fetch(url)
     if (e.touches.length !== 1) return;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
-    tracking = (startX < 60);  // только от левого края, чтобы не мешать вертикальному скроллу
+    tracking = (startX < 60);  // только от левого края
   }, { passive: true });
 
   document.addEventListener("touchend", function(e) {
@@ -218,6 +234,7 @@ fetch(url)
 
 var viewer = document.getElementById("viewer");
 var canvas = document.getElementById("viewer-canvas");
+var loader = document.getElementById("loader");
 var ctx = canvas.getContext("2d");
 
 var srcImg = null;
@@ -258,7 +275,7 @@ function draw() {
   ctx.drawImage(srcImg, dx, dy, dw, dh);
 }
 
-// Вписать картинку в экран — это минимально возможный размер
+// Вписать картинку в экран
 function fitToScreen() {
   if (!srcImg) return;
   var vw = window.innerWidth * 0.95;
@@ -275,11 +292,17 @@ function openViewer(src) {
   document.body.style.overflow = "hidden";
   resizeCanvas();
 
+  // Показываем крутилку сразу
+  loader.style.display = "flex";
+
   srcImg = new Image();
   srcImg.onload = function() {
+    // Картинка загрузилась — убираем крутилку
+    loader.style.display = "none";
     fitToScreen();
   };
   srcImg.onerror = function() {
+    loader.style.display = "none";
     closeViewer();
     alert("Не удалось загрузить изображение");
   };
@@ -291,6 +314,8 @@ function closeViewer() {
   viewer.classList.remove("opening");
   srcImg = null;
   document.body.style.overflow = "";
+  // На всякий случай убираем крутилку, если она вдруг осталась
+  loader.style.display = "none";
 }
 
 viewer.querySelector(".close").addEventListener("click", closeViewer);
@@ -298,7 +323,7 @@ document.addEventListener("keydown", function(e) {
   if (e.key === "Escape" && viewer.style.display === "block") closeViewer();
 });
 
-// Колесо: приближение в пределах 200% от размера экрана, отдаления нет
+// Колесо: приближение в пределах 200% от размера экрана
 canvas.addEventListener("wheel", function(e) {
   e.preventDefault();
   if (!srcImg) return;
@@ -314,9 +339,7 @@ canvas.addEventListener("wheel", function(e) {
   oy = my - k * (my - oy);
   scale = newScale;
 
-  // Если вернулись к размеру экрана — центрируем
   if (Math.abs(scale - fitScale) < 0.0001) { ox = 0; oy = 0; }
-
   requestDraw();
 }, { passive: false });
 
@@ -330,62 +353,4 @@ canvas.addEventListener("mousedown", function(e) {
   canvas.classList.add("dragging");
 });
 document.addEventListener("mousemove", function(e) {
-  if (!dragging) return;
-  ox += e.clientX - lastX;
-  oy += e.clientY - lastY;
-  lastX = e.clientX; lastY = e.clientY;
-  requestDraw();
-});
-document.addEventListener("mouseup", function() {
-  dragging = false;
-  canvas.classList.remove("dragging");
-});
-
-// Двойной клик — вернуть в размер экрана
-canvas.addEventListener("dblclick", function() {
-  fitToScreen();
-});
-
-// Тач: перетаскивание пальцем и зум щипком в тех же пределах
-var touchMode = 0, tLastX = 0, tLastY = 0, tDist = 0, tStartScale = 1;
-
-canvas.addEventListener("touchstart", function(e) {
-  e.preventDefault();
-  if (e.touches.length === 1) {
-    touchMode = 1;
-    tLastX = e.touches[0].clientX;
-    tLastY = e.touches[0].clientY;
-  } else if (e.touches.length === 2) {
-    touchMode = 2;
-    tDist = Math.hypot(
-      e.touches[0].clientX - e.touches[1].clientX,
-      e.touches[0].clientY - e.touches[1].clientY
-    );
-    tStartScale = scale;
-  }
-}, { passive: false });
-
-canvas.addEventListener("touchmove", function(e) {
-  e.preventDefault();
-  if (touchMode === 1 && e.touches.length === 1) {
-    ox += e.touches[0].clientX - tLastX;
-    oy += e.touches[0].clientY - tLastY;
-    tLastX = e.touches[0].clientX;
-    tLastY = e.touches[0].clientY;
-    requestDraw();
-  } else if (touchMode === 2 && e.touches.length === 2) {
-    var d = Math.hypot(
-      e.touches[0].clientX - e.touches[1].clientX,
-      e.touches[0].clientY - e.touches[1].clientY
-    );
-    if (tDist > 0) {
-      scale = Math.min(fitScale * MAX_ZOOM, Math.max(fitScale, tStartScale * d / tDist));
-      requestDraw();
-    }
-  }
-}, { passive: false });
-
-canvas.addEventListener("touchend", function() { touchMode = 0; });
-</script>
-</body>
-</html>
+  if (!
